@@ -4,7 +4,7 @@
 Christian Hales' personal website, modeled after [patrickcollison.com](http://patrickcollison.com).
 
 ## File Location
-`/Users/christian/personal-site/`
+`/Users/christian/Claude_code/Other/personal-site/`
 
 ## Live URL
 `https://christianhales.com`
@@ -22,6 +22,9 @@ GitHub Pages + Cloudflare custom domain. After pushing to git, Cloudflare may ca
 - /writing
 - /podcast (Spiegel im Spiegel)
 - /travel/india-2025
+- /run (Holy Ultra)
+- /values (Values Calc)
+- /performances
 
 All other pages exist as empty `index.html` files — ignore them, they are placeholders with no content.
 
@@ -80,7 +83,7 @@ Cloudflare → Storage & Databases → KV → IDEAS_KV → KV Pairs → select a
 ---
 
 ## Deploying Changes
-Run from `/Users/christian/personal-site/`:
+Run from `/Users/christian/Claude_code/Other/personal-site/`:
 ```
 ./deploy.sh "commit message"
 ```
@@ -94,7 +97,19 @@ Credentials in `/Users/christian/Claude_code/.env`: `CLOUDFLARE_TOKEN`, `CLOUDFL
 When user runs `/sync-site`, Claude:
 1. Fetches About, Writing, Projects, Case Studies pages from Notion via MCP
 2. Converts blocks to HTML
-3. Writes files to `/Users/christian/personal-site/`
+3. Writes files to `/Users/christian/Claude_code/Other/personal-site/`
 4. Runs `git add . && git commit -m "Sync from Notion" && git push`
 
 The ideas page is NOT overwritten by `/sync-site` — managed separately.
+
+---
+
+## Performances Page (`/performances`)
+Searchable list of every piece Christian has performed. Data lives in the Notion database "Performances" (inside the "Performance Database" page, DB id `426ba1739b5581b4b7a1e8b022a2bb8a`). Add or edit rows in Notion; the site picks them up within an hour.
+
+**Worker:** `performances-api` at `christianhales.com/performances-api` (source: `performances-worker.js`, pasted into the Cloudflare dashboard)
+- `GET /performances-api` → JSON array of `{date, title, composer, conductor, soloist, ensemble}`. Notes is private and never returned.
+- Secret `NOTION_TOKEN` = Notion integration "Performance Site" (also in `~/Claude_code/.env`). The integration must stay connected to the Performance Database page.
+- Edge-cached for 1 hour.
+
+The page sorts by any column (default date, newest first). Its filter dropdowns only offer values that match the other active filters.

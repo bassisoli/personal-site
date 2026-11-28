@@ -1,0 +1,180 @@
+<html>
+<head>
+  <link rel="stylesheet" href="../style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Performances · Christian Hales</title>
+  <style>
+    #content { width: 640px; }
+    .intro { color: #555; line-height: 20px; }
+    .filters {
+      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 10px;
+      margin: 1.5em 0 0.8em;
+    }
+    .filters label { display: block; font-size: 11px; color: #999; margin-bottom: 2px; }
+    .filters select, .filters input {
+      width: 100%; box-sizing: border-box;
+      font-family: Helvetica; font-size: 13px; color: #333;
+      padding: 4px 6px; border: 1px solid #e3e3e3; border-radius: 6px; background: #fff;
+    }
+    .filters select:focus, .filters input:focus { outline: none; border-color: #0864c7; }
+    .filters .search { grid-column: span 2; }
+    .bar { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #aaa; margin-bottom: 0.6em; }
+    .btn {
+      font-family: Helvetica; font-size: 12px; background: none; border: 1px solid #e3e3e3;
+      padding: 3px 12px; cursor: pointer; color: #555; border-radius: 6px;
+    }
+    .btn:hover { border-color: #bbb; color: #222; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; color: #333; }
+    th {
+      text-align: left; font-weight: normal; font-size: 11px; color: #999;
+      padding: 4px 8px 6px 0; border-bottom: 1px solid #e3e3e3; cursor: pointer; white-space: nowrap;
+      user-select: none;
+    }
+    th:hover { color: #0864c7; }
+    th.sorted { color: #333; }
+    th .arrow { font-size: 9px; margin-left: 3px; }
+    td { padding: 6px 8px 6px 0; border-bottom: 1px solid #f3f3f3; vertical-align: top; line-height: 17px; }
+    td.date { white-space: nowrap; color: #888; font-size: 12px; }
+    td .sub { display: block; font-size: 11px; color: #aaa; }
+    .status { color: #aaa; font-size: 13px; padding: 1em 0; }
+    @media (max-width: 700px) {
+      #content { width: auto; }
+      .filters { grid-template-columns: 1fr 1fr; }
+      .filters .search { grid-column: span 2; }
+      th.c-conductor, td.c-conductor, th.c-ensemble, td.c-ensemble { display: none; }
+      td.c-title .m-only { display: block; }
+    }
+    .m-only { display: none; font-size: 11px; color: #aaa; }
+  </style>
+</head>
+<body>
+<div id="menu">
+<a href="/" class="title">Christian Hales</a>
+<ul>
+  <li><a href="/ideas">Ideas</a></li>
+  <li><a href="/writing">Writing</a></li>
+  <li><a href="/spiegel-im-spiegel">Spiegel im Spiegel</a></li>
+  <li><a href="/travel/india-2025">India 2025</a></li>
+  <li><a href="/run">Holy Ultra</a></li>
+  <li><a href="/values">Values Calc</a></li>
+  <li><a href="/performances">Performances</a></li>
+</ul>
+</div>
+<div id="left">&nbsp;</div>
+<div id="content">
+  <h1>Performances</h1>
+  <p class="intro">Every piece I've played on the double bass in concert, from youth orchestras to the Charleston, San Francisco and Utah symphonies.</p>
+
+  <div class="filters">
+    <div><label for="f-composer">Composer</label><select id="f-composer" data-field="composer"></select></div>
+    <div><label for="f-title">Piece</label><select id="f-title" data-field="title"></select></div>
+    <div><label for="f-ensemble">Ensemble</label><select id="f-ensemble" data-field="ensemble"></select></div>
+    <div><label for="f-conductor">Conductor</label><select id="f-conductor" data-field="conductor"></select></div>
+    <div><label for="f-soloist">Soloist</label><select id="f-soloist" data-field="soloist"></select></div>
+    <div><label for="f-year">Year</label><select id="f-year" data-field="year"></select></div>
+    <div class="search"><label for="f-q">Search</label><input id="f-q" type="search" placeholder="Any word: Mahler, Carnegie, Pines…"></div>
+  </div>
+
+  <div class="bar"><span id="count"></span><button class="btn" id="clear">Clear</button></div>
+
+  <table>
+    <thead><tr>
+      <th data-sort="date">Date</th>
+      <th data-sort="composer">Composer</th>
+      <th data-sort="title" class="c-title">Piece</th>
+      <th data-sort="ensemble" class="c-ensemble">Ensemble</th>
+      <th data-sort="conductor" class="c-conductor">Conductor</th>
+    </tr></thead>
+    <tbody id="rows"><tr><td colspan="5" class="status">Loading…</td></tr></tbody>
+  </table>
+</div>
+
+<script>
+const API_URL = '/performances-api';
+const FIELDS = ['composer', 'title', 'ensemble', 'conductor', 'soloist', 'year'];
+let data = [];
+const filters = {};
+let sort = { key: 'date', dir: -1 };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtDate = (d) => {
+  if (!d) return '';
+  const [y, m, day] = d.split('-');
+  return new Date(+y, m - 1, +day).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function matches(r, skip) {
+  for (const f of FIELDS) {
+    if (f !== skip && filters[f] && r[f] !== filters[f]) return false;
+  }
+  const q = norm($('f-q').value.trim());
+  if (q) {
+    const hay = norm([r.title, r.composer, r.ensemble, r.conductor, r.soloist, r.year].join(' '));
+    if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+  }
+  return true;
+}
+
+function fillSelects() {
+  for (const f of FIELDS) {
+    const sel = document.querySelector(`select[data-field="${f}"]`);
+    // Options fit every other active filter, so the lists narrow each other.
+    const vals = [...new Set(data.filter((r) => matches(r, f)).map((r) => r[f]).filter(Boolean))];
+    vals.sort(f === 'year' ? (a, b) => b - a : (a, b) => a.localeCompare(b));
+    if (filters[f] && !vals.includes(filters[f])) vals.unshift(filters[f]);
+    sel.innerHTML = '<option value="">All</option>' +
+      vals.map((v) => `<option${v === filters[f] ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  }
+}
+
+function render() {
+  fillSelects();
+  const k = sort.key;
+  const rows = data.filter((r) => matches(r)).sort((a, b) => {
+    const c = k === 'date' ? a.date.localeCompare(b.date) : (a[k] || '￿').localeCompare(b[k] || '￿');
+    return c * sort.dir || b.date.localeCompare(a.date);
+  });
+  $('count').textContent = `Showing ${rows.length} of ${data.length}`;
+  document.querySelectorAll('th').forEach((th) => {
+    const on = th.dataset.sort === k;
+    th.classList.toggle('sorted', on);
+    th.innerHTML = th.textContent.replace(/[▲▼]/g, '').trim() + (on ? `<span class="arrow">${sort.dir > 0 ? '▲' : '▼'}</span>` : '');
+  });
+  $('rows').innerHTML = rows.length ? rows.map((r) => `<tr>
+      <td class="date">${fmtDate(r.date)}</td>
+      <td>${esc(r.composer)}</td>
+      <td class="c-title">${esc(r.title)}${r.soloist ? `<span class="sub">${esc(r.soloist)}</span>` : ''}<span class="m-only">${esc(r.ensemble)}${r.conductor ? ' · ' + esc(r.conductor) : ''}</span></td>
+      <td class="c-ensemble">${esc(r.ensemble)}</td>
+      <td class="c-conductor">${esc(r.conductor)}</td>
+    </tr>`).join('') : '<tr><td colspan="5" class="status">No performances match.</td></tr>';
+}
+
+document.querySelectorAll('select[data-field]').forEach((sel) => sel.addEventListener('change', () => {
+  filters[sel.dataset.field] = sel.value;
+  render();
+}));
+$('f-q').addEventListener('input', render);
+$('clear').addEventListener('click', () => {
+  FIELDS.forEach((f) => (filters[f] = ''));
+  $('f-q').value = '';
+  render();
+});
+document.querySelectorAll('th').forEach((th) => th.addEventListener('click', () => {
+  const key = th.dataset.sort;
+  sort = sort.key === key ? { key, dir: -sort.dir } : { key, dir: key === 'date' ? -1 : 1 };
+  render();
+}));
+
+fetch(API_URL)
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((rows) => {
+    data = rows.map((r) => ({ ...r, year: r.date ? r.date.slice(0, 4) : '' }));
+    render();
+  })
+  .catch(() => { $('rows').innerHTML = '<tr><td colspan="5" class="status">Couldn\'t load performances right now.</td></tr>'; });
+</script>
+</body>
+</html>
