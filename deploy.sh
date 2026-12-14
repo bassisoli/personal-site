@@ -7,7 +7,9 @@ source /Users/christian/Claude_code/Other/personal-site/.env
 # Push to git
 git add -A
 git commit -m "${1:-Deploy}"
-git push
+# Use the bassisoli login saved in the macOS keychain, not the gh CLI
+# (gh may be signed in to a different GitHub account).
+git -c 'credential.https://github.com.helper=' -c 'credential.https://github.com.helper=osxkeychain' push
 
 # Purge Cloudflare cache
 echo "Purging Cloudflare cache..."
